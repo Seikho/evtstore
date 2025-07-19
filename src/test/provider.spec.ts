@@ -37,6 +37,33 @@ describe('provider tests', () => {
         match({ one: 84, version: 2 }, actual)
       })
 
+      it('will get batch aggregates', async () => {
+        await domain.command.doOne('id1', { one: 1 })
+        await domain.command.doTwo('id1', { two: 'two' })
+        await domain.command.doThree('id1', { three: [3] })
+
+        await domain.command.doOne('id2', { one: 100 })
+        await domain.command.doTwo('id2', { two: 'number two' })
+
+        await domain.command.doOne('id3', { one: 111 })
+        await domain.command.doThree('id3', { three: [333] })
+
+        const aggs = await domain.getAggregates(['id2', 'id1', 'id3'])
+        expect(aggs.length).to.equal(3)
+
+        // Intentionally out of order.
+        const [aggWithId2, aggWithId1, aggWithId3] = aggs
+
+        match({ aggregateId: 'id1', one: 1, two: 'two', version: 3 }, aggWithId1.aggregate)
+        expect(aggWithId1.aggregate.three[0]).to.equal(3)
+
+        match({ aggregateId: 'id2', one: 100, two: 'number two', version: 2 }, aggWithId2.aggregate)
+        expect(aggWithId2.aggregate.three[0]).to.be.undefined
+
+        match({ aggregateId: 'id3', one: 111, two: '', version: 2 }, aggWithId3.aggregate)
+        expect(aggWithId3.aggregate.three[0]).to.equal(333)
+      })
+
       it('will correctly update model using event handler', async () => {
         await domain.populator.runOnce()
         const actual = domain.models.get('one')
@@ -120,12 +147,12 @@ describe('provider tests', () => {
           ++count
         })
         await pop.runOnce()
-        expect(count).to.equal(6)
+        expect(count).to.equal(9)
         await pop.runOnce()
-        expect(count).to.equal(6)
+        expect(count).to.equal(9)
         await domain.command.doOne('in-memory', { one: 1 })
         await pop.runOnce()
-        expect(count).to.equal(7)
+        expect(count).to.equal(10)
       })
 
       it('will correctly handle multiple streams in a single handler', async () => {
