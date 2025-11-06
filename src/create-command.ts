@@ -20,7 +20,7 @@ export function createCommands<E extends Event, A extends Aggregate, C extends C
 
   for (const command of commands) {
     wrapped[command] = async (id, body) => {
-      const agg = await provided.getAggregate(id)
+      const agg = await provided.getAggregate(id, trx)
 
       const cmdResult = await handler[command]({ ...body, aggregateId: id, type: command }, agg)
       const nextAggregate = await handleCommandResult(cmdResult, agg, trx)
@@ -38,12 +38,12 @@ export function createCommands<E extends Event, A extends Aggregate, C extends C
       let nextVersion = aggregate.version + 1
 
       const handleOutOfOrderEvents =
-        (process.env.HANDLE_OUT_OF_ORDER_EVENTS || 'no') === 'yes';
+        (process.env.HANDLE_OUT_OF_ORDER_EVENTS || 'no') === 'yes'
       if (handleOutOfOrderEvents) {
-        const lastEvent = await provider.getLastEventFor(provided.stream, id, trx);
-        const lastVersion = (lastEvent?.version || 0) + 1;
+        const lastEvent = await provider.getLastEventFor(provided.stream, id, trx)
+        const lastVersion = (lastEvent?.version || 0) + 1
         if (nextVersion < lastVersion)
-          nextVersion = lastVersion;
+          nextVersion = lastVersion
       }
 
       const newEvents = patchEvents<E, A>(

@@ -26,7 +26,7 @@ export function createProvider<E extends Event>(opts: Options): Provider<E> {
     opts.onError ||
     (() => {
       /* NOOP */
-    })
+    });
   return {
     limit: opts.limit,
     driver: 'knex',
@@ -43,15 +43,19 @@ export function createProvider<E extends Event>(opts: Options): Provider<E> {
         await opts.bookmarks().insert({ bookmark: bm, position: pos })
       }
     },
-    getEventsFor: async (stream, aggregateId, fromPosition) => {
+    getEventsFor: async (stream, aggregateId, fromPosition, trx) => {
       const query = opts
         .events()
         .select()
         .where({ stream, aggregate_id: aggregateId })
-        .orderBy('version', 'asc');
+        .orderBy('version', 'asc')
+
+      if (trx) {
+        query.transacting(trx)
+      }
 
       const handleOutOfOrderEvents =
-        (process.env.HANDLE_OUT_OF_ORDER_EVENTS || 'no') === 'yes';
+        (process.env.HANDLE_OUT_OF_ORDER_EVENTS || 'no') === 'yes'
       if (handleOutOfOrderEvents || fromPosition !== undefined) {
         query.where(builder => {
           if (fromPosition !== undefined) {
@@ -89,16 +93,16 @@ export function createProvider<E extends Event>(opts: Options): Provider<E> {
     getEventsFrom: async (stream, position, lim) => {
       const limit = lim ?? opts.limit
       const handleOutOfOrderEvents =
-        (process.env.HANDLE_OUT_OF_ORDER_EVENTS || 'no') === 'yes';
+        (process.env.HANDLE_OUT_OF_ORDER_EVENTS || 'no') === 'yes'
       const query = opts
         .events()
         .select()
         .whereIn('stream', toArray(stream))
         .where(builder => {
           if (handleOutOfOrderEvents)
-            builder.where({ processed: false });
+            builder.where({ processed: false })
           else
-            builder.where('position', '>', position);
+            builder.where('position', '>', position)
         })
         .orderBy('position', 'asc')
 
@@ -112,7 +116,7 @@ export function createProvider<E extends Event>(opts: Options): Provider<E> {
       await opts.events()
         .update({ processed: true })
         .whereIn('stream', toArray(stream))
-        .where({  aggregate_id: aggregateId, position });
+        .where({  aggregate_id: aggregateId, position })
     },
     createEvents: createEventsMapper<E>(0),
     append: async (_stream, _aggregateId, _version, newEvents, trx) => {
@@ -124,13 +128,13 @@ export function createProvider<E extends Event>(opts: Options): Provider<E> {
           version: storeEvent.version,
           timestamp: storeEvent.timestamp,
         }))
-        const query = opts.events().insert(toInsert, ['position']);
+        const query = opts.events().insert(toInsert, ['position'])
         if (trx) {
-          query.transacting(trx);
+          query.transacting(trx)
         }
 
         let index = 0
-        const results = await query;
+        const results = await query
         for (const result of results) {
           newEvents[index].position = result
           index++
